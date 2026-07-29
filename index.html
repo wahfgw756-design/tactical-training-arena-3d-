@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tactical Training Arena 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Chakra+Petch:wght@500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="immersive-ui">
+  <!-- WebGL Canvas -->
+  <canvas id="gl-canvas"></canvas>
+
+  <!-- Tactical Scanline & Vignette Background Overlay -->
+  <div id="tactical-overlay" class="scanline-overlay"></div>
+
+  <!-- WebGL Unsupported Fallback Message -->
+  <div id="webgl-error" class="hidden overlay-fullscreen flex-center">
+    <div class="menu-card text-center">
+      <div class="menu-header">
+        <span class="menu-tag">CRITICAL_ERROR</span>
+        <h2>WEBGL2_NOT_SUPPORTED</h2>
+      </div>
+      <p class="menu-sub">Your browser or graphics hardware does not support WebGL2 required for 3D graphics rendering. Please update your graphics drivers or switch to a modern browser.</p>
+    </div>
+  </div>
+
+  <!-- HUD Overlay (Visible during gameplay) -->
+  <div id="hud" class="hidden">
+    <!-- Top Left: Tactical Link Status, Score, Match Time & Quick Buttons -->
+    <div class="hud-top-left">
+      <div class="tactical-link-badge flex-between">
+        <span id="txt-tactical-link" class="link-label">الاتصال التكتيكي</span>
+        <span id="txt-link-status" class="link-status">مستقر</span>
+      </div>
+      <div class="hud-metrics-row">
+        <div class="hud-box">
+          <span id="txt-score-label" class="hud-label">النتيجة</span>
+          <span id="hud-score" class="hud-value highlight">0</span>
+        </div>
+        <div class="hud-box">
+          <span id="txt-time-label" class="hud-label">الوقت</span>
+          <span id="hud-timer" class="hud-value">10:00</span>
+        </div>
+      </div>
+      <div class="hud-quick-btns flex-row gap-2 mt-2">
+        <button id="btn-hud-guide" class="hud-btn highlight-btn">🎮 دليل المهارات [H]</button>
+        <button id="btn-hud-lang" class="hud-btn lang-btn">🌐 العربية</button>
+      </div>
+    </div>
+
+    <!-- Top Right: Radar Widget & Target Bot Counter & FPS -->
+    <div class="hud-top-right flex-col items-end gap-2">
+      <!-- Radar Widget -->
+      <div class="radar-widget">
+        <div class="radar-circle">
+          <div class="radar-axis-h"></div>
+          <div class="radar-axis-v"></div>
+          <div class="radar-blip"></div>
+          <div class="radar-player-marker"></div>
+          <div class="radar-sweep"></div>
+        </div>
+        <div class="radar-sector-tag">ARENA_SECTOR_7</div>
+      </div>
+
+      <div class="hud-box text-right">
+        <span id="txt-wave-label" class="hud-label">المرحلة (WAVE)</span>
+        <span id="hud-wave" class="hud-value highlight" style="color: var(--accent-amber);">WAVE 1</span>
+      </div>
+      <div class="hud-box text-right">
+        <span id="txt-targets-label" class="hud-label">الأعداء المتبقين</span>
+        <span id="hud-kills" class="hud-value-sm">10 / 10</span>
+      </div>
+      <div class="hud-box text-right">
+        <span id="txt-fps-label" class="hud-label">الأداء</span>
+        <span id="hud-fps" class="hud-value-sm">60 FPS</span>
+      </div>
+    </div>
+
+    <!-- COD Zombies Wave Announcement Banner -->
+    <div id="wave-banner" class="wave-banner hidden">
+      <div id="wave-banner-title" class="wave-title">WAVE 1 // المرحلة 1</div>
+      <div id="wave-banner-sub" class="wave-sub">اقضِ على 10 أعداء للانتقال للمرحلة التالية!</div>
+    </div>
+
+    <!-- Directional Damage Flashes -->
+    <div id="damage-vignette" class="vignette-overlay"></div>
+
+    <!-- Crosshair & Hit Markers -->
+    <div id="crosshair-container">
+      <div id="crosshair-dot"></div>
+      <div id="crosshair-top" class="ch-line"></div>
+      <div id="crosshair-bottom" class="ch-line"></div>
+      <div id="crosshair-left" class="ch-line"></div>
+      <div id="crosshair-right" class="ch-line"></div>
+      <div id="hit-marker" class="hidden">
+        <div class="hm-line hm-1"></div>
+        <div class="hm-line hm-2"></div>
+        <div class="hm-line hm-3"></div>
+        <div class="hm-line hm-4"></div>
+      </div>
+    </div>
+
+    <!-- Event Killfeed / Action Log -->
+    <div id="killfeed" class="killfeed-container"></div>
+
+    <!-- Bottom Left: Vital Signs & Armor Plate & Cooldown Indicators -->
+    <div class="hud-bottom-left">
+      <div class="stat-bar-container">
+        <div class="stat-label-group flex-between">
+          <span>VITAL_SIGNS // الصحة</span>
+          <span id="hud-health-val">100%</span>
+        </div>
+        <div class="stat-bar-outer">
+          <div id="hud-health-bar" class="stat-bar-inner health-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <div class="stat-bar-container mt-2">
+        <div class="stat-label-group flex-between">
+          <span>ARMOR_PLATE // الدرع</span>
+          <span id="hud-armor-val">100%</span>
+        </div>
+        <div class="stat-bar-outer">
+          <div id="hud-armor-bar" class="stat-bar-inner armor-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <!-- Skills Cooldown Status Bar -->
+      <div class="skills-hud-row mt-2">
+        <div id="cd-overclock" class="skill-cd-badge ready">
+          <div class="skill-cd-header">
+            <span class="cd-key">1 + RMB</span>
+            <span id="cd-overclock-val" class="cd-time">جاهز</span>
+          </div>
+          <div id="lbl-cd-overclock" class="cd-label">⚡ شحن فائق</div>
+        </div>
+        <div id="cd-shockwave" class="skill-cd-badge ready">
+          <div class="skill-cd-header">
+            <span class="cd-key">2 + RMB</span>
+            <span id="cd-shockwave-val" class="cd-time">جاهز</span>
+          </div>
+          <div id="lbl-cd-shockwave" class="cd-label">💥 صدمة نبضية</div>
+        </div>
+        <div id="cd-dash" class="skill-cd-badge ready">
+          <div class="skill-cd-header">
+            <span class="cd-key">E / Shift</span>
+            <span id="cd-dash-val" class="cd-time">جاهز</span>
+          </div>
+          <div id="lbl-cd-dash" class="cd-label">💨 اندفاع</div>
+        </div>
+      </div>
+
+      <div class="tactical-substats mt-2">
+        <div>STAMINA: 100 // اللياقة</div>
+        <div>THERMAL: OPTIMAL // حرارة مستقرة</div>
+        <div>RAD_LEVEL: 0.02 // الإشعاع</div>
+      </div>
+    </div>
+
+    <!-- Bottom Right: Active Equipment & Ammo -->
+    <div class="hud-bottom-right">
+      <div class="weapon-hud-card">
+        <div class="weapon-info flex-between">
+          <div class="weapon-title-group">
+            <span class="weapon-prefix">PRIMARY_SYSTEM //</span>
+            <span id="hud-weapon-name" class="weapon-name">APEX RIFLE</span>
+          </div>
+          <span id="hud-weapon-type" class="weapon-badge">PRIMARY</span>
+        </div>
+        <div class="ammo-display flex-items-baseline">
+          <span id="hud-ammo-mag" class="ammo-mag">30</span>
+          <span class="ammo-sep">/</span>
+          <span id="hud-ammo-reserve" class="ammo-reserve">120</span>
+        </div>
+        <div class="magazine-blocks">
+          <div class="mag-block active"></div>
+          <div class="mag-block active"></div>
+          <div class="mag-block active"></div>
+          <div class="mag-block active"></div>
+          <div class="mag-block"></div>
+        </div>
+        <div id="reload-indicator" class="reload-msg hidden">RELOADING_SYSTEM... // تعبئة الذخيرة</div>
+      </div>
+
+      <!-- Quick Inventory Slots -->
+      <div class="inventory-slots flex-row">
+        <div id="slot-1" class="inv-slot active">
+          <span class="slot-key">1</span>
+          <span class="slot-name">APEX RIFLE // بندقية</span>
+        </div>
+        <div id="slot-2" class="inv-slot">
+          <span class="slot-key">2</span>
+          <span class="slot-name">PULSE PISTOL // مسدس نبضي</span>
+        </div>
+        <div id="slot-3" class="inv-slot">
+          <span class="slot-key">3</span>
+          <span class="slot-name">STUN BLADE // سيف القفز</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN MENU OVERLAY -->
+  <div id="main-menu" class="overlay-fullscreen flex-center">
+    <div class="menu-card">
+      <div class="menu-header">
+        <div class="menu-badge-row flex-between">
+          <span class="menu-tag">TACTICAL_FPS // المحاكي التكتيكي</span>
+          <span class="menu-status-dot"></span>
+        </div>
+        <h1 class="menu-title">PROTO_TACTICAL</h1>
+        <p class="menu-sub">COMBAT_SIMULATION_V1.04 // ساحة القتال والمهارات</p>
+      </div>
+
+      <div class="menu-actions flex-col">
+        <button id="btn-start" class="btn btn-primary">INITIATE_PROTOCOL // ابدأ المعركة</button>
+        <button id="btn-settings" class="btn btn-secondary">SETTINGS // الإعدادات</button>
+        <button id="btn-controls" class="btn btn-secondary">CONTROLS & SKILLS // التحكم والمهارات</button>
+      </div>
+
+      <div class="menu-footer flex-between">
+        <span>HW_ACCEL: ON</span>
+        <span>GL_VERSION: 2.0</span>
+        <span>LANG: AR / EN</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE MENU OVERLAY -->
+  <div id="pause-menu" class="hidden overlay-fullscreen flex-center backdrop-blur">
+    <div class="menu-card">
+      <div class="menu-header text-center">
+        <span class="menu-tag">SYSTEM_PAUSED // إيقاف مؤقت</span>
+        <h2 class="menu-title">MATCH_HALTED</h2>
+        <p class="menu-sub">اضغط متابعة أو ESC للعودة إلى اللعبة</p>
+      </div>
+
+      <div class="menu-actions flex-col">
+        <button id="btn-resume" class="btn btn-primary">RESUME_MATCH // متابعة اللعب</button>
+        <button id="btn-restart" class="btn btn-secondary">RESTART_MATCH // إعادة اللعبة</button>
+        <button id="btn-pause-settings" class="btn btn-secondary">SETTINGS // الإعدادات</button>
+        <button id="btn-main-menu" class="btn btn-danger">EXIT_TO_MAIN_MENU // القائمة الرئيسية</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settings-modal" class="hidden overlay-fullscreen flex-center backdrop-blur">
+    <div class="modal-card">
+      <div class="modal-header flex-between">
+        <div class="modal-title-group">
+          <span class="menu-tag">CONFIGURATION // الضبط</span>
+          <h3>SYSTEM_SETTINGS // إعدادات النظام</h3>
+        </div>
+        <button id="btn-close-settings" class="btn-close">&times;</button>
+      </div>
+
+      <div class="modal-body flex-col gap-4">
+        <div class="setting-row flex-between">
+          <label for="setting-lang" id="lbl-lang">GAME LANGUAGE / لغة اللعبة</label>
+          <select id="setting-lang" class="input-select">
+            <option value="ar" selected>العربية (Arabic)</option>
+            <option value="en">English (الإنجليزية)</option>
+          </select>
+        </div>
+
+        <div class="setting-row flex-between">
+          <label for="setting-sens" id="lbl-sens">حساسية الماوس: <span id="val-sens" class="highlight-val">2.0</span></label>
+          <input type="range" id="setting-sens" min="0.5" max="5.0" step="0.1" value="2.0" />
+        </div>
+
+        <div class="setting-row flex-between">
+          <label for="setting-fov">FIELD_OF_VIEW (زاوية الرؤية FOV): <span id="val-fov" class="highlight-val">85°</span></label>
+          <input type="range" id="setting-fov" min="60" max="110" step="1" value="85" />
+        </div>
+
+        <div class="setting-row flex-between">
+          <label for="setting-vol">MASTER_VOLUME (مستوى الصوت): <span id="val-vol" class="highlight-val">80%</span></label>
+          <input type="range" id="setting-vol" min="0" max="100" step="5" value="80" />
+        </div>
+
+        <div class="setting-row flex-between">
+          <label for="setting-quality">GRAPHICS_QUALITY (الجرافيك)</label>
+          <select id="setting-quality" class="input-select">
+            <option value="high">High (عالي 100%)</option>
+            <option value="medium">Medium (متوسط 75%)</option>
+            <option value="low">Low (منخفض 50%)</option>
+          </select>
+        </div>
+
+        <div class="setting-row flex-between">
+          <label for="setting-bot-diff">BOT_DIFFICULTY (صعوبة الأعداء)</label>
+          <select id="setting-bot-diff" class="input-select">
+            <option value="relaxed">Relaxed (سهل جداً - ضرر ضعيف)</option>
+            <option value="easy" selected>Easy (سهل ومناسب للتجربة)</option>
+            <option value="medium">Medium (متوسط تكتيكي)</option>
+            <option value="hard">Hard (صعب جداً وسريع)</option>
+          </select>
+        </div>
+
+        <div class="setting-row flex-between">
+          <label>FULLSCREEN_MODE (ملء الشاشة)</label>
+          <button id="btn-fullscreen" class="btn btn-sm btn-secondary">TOGGLE_FULLSCREEN</button>
+        </div>
+      </div>
+
+      <div class="modal-footer flex-end mt-4">
+        <button id="btn-save-settings" class="btn btn-primary">SAVE_&_CLOSE // حفظ وإغلاق</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTROLS INFO MODAL -->
+  <div id="controls-modal" class="hidden overlay-fullscreen flex-center backdrop-blur">
+    <div class="modal-card">
+      <div class="modal-header flex-between">
+        <div class="modal-title-group">
+          <span class="menu-tag">OPERATIONAL_GUIDE // دليل المهارات</span>
+          <h3>CONTROLS_&_SKILLS // أزرار التحكم والمهارات</h3>
+        </div>
+        <button id="btn-close-controls" class="btn-close">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <table class="controls-table">
+          <thead>
+            <tr>
+              <th id="th-action">الحركة والمهارة (Skill / Action)</th>
+              <th id="th-binding">زر التحكم (Control Key)</th>
+            </tr>
+          </thead>
+          <tbody id="tbl-controls-body">
+            <tr class="highlight-row"><td>⚡ مهارة السلاح الأول (الشحن الفائق الذكي): مضاعفة السرعة ومنع الارتداد</td><td>اختر <kbd>1</kbd> + كليك يمين <kbd>RMB</kbd> / <kbd>F</kbd></td></tr>
+            <tr class="highlight-row"><td>💥 مهارة السلاح الثاني (موجة النبض وشلل الأعداء): تدمير وشلل الروبوتات</td><td>اختر <kbd>2</kbd> + كليك يمين <kbd>RMB</kbd> / <kbd>F</kbd></td></tr>
+            <tr class="highlight-row"><td>🚀 مهارة السلاح الثالث (القفزة الصاروخية الخارقة): الانطلاق في الهواء</td><td>اختر <kbd>3</kbd> واضرب نحو الأرض (<kbd>LMB</kbd> Down)</td></tr>
+            <tr class="highlight-row"><td>💨 مهارة الحركة (الاندفاع التكتيكي السريع - Dash)</td><td>زر <kbd>E</kbd> أو <kbd>Shift</kbd></td></tr>
+            <tr><td>الحركة والتوجيه (Movement)</td><td>أسهم / <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></td></tr>
+            <tr><td>إطلاق النار / الضرب بالسيف</td><td>الزر الأيسر للماوس <kbd>LMB</kbd></td></tr>
+            <tr><td>القفز العادي (Normal Jump)</td><td>مسافة <kbd>Spacebar</kbd></td></tr>
+            <tr><td>الانحناء والتخفي (Crouch)</td><td><kbd>C</kbd> أو <kbd>Ctrl</kbd></td></tr>
+            <tr><td>إعادة تعبئة الذخيرة (Reload)</td><td><kbd>R</kbd></td></tr>
+            <tr><td>تبديل الأسلحة (Switch Weapon)</td><td><kbd>1</kbd> بندقية، <kbd>2</kbd> مسدس، <kbd>3</kbd> سيف</td></tr>
+            <tr><td>فتح دليل المهارات والتحكم (Open Guide)</td><td>زر <kbd>H</kbd> أو زر الدليل في الشاشة</td></tr>
+            <tr><td>إيقاف مؤقت (Pause)</td><td><kbd>ESC</kbd> أو <kbd>P</kbd></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="modal-footer flex-end mt-4">
+        <button id="btn-ok-controls" class="btn btn-primary">CONFIRM_ACKNOWLEDGED // فهمت ذلك</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUMMARY / GAME OVER MODAL -->
+  <div id="summary-modal" class="hidden overlay-fullscreen flex-center backdrop-blur">
+    <div class="modal-card text-center">
+      <span class="menu-tag">DEBRIEFING // ملخص المعركة</span>
+      <h2 id="summary-title" class="menu-title">TRAINING_COMPLETE</h2>
+      <p class="menu-sub mb-4">COMBAT_PERFORMANCE_METRICS // الإحصائيات الفردية</p>
+
+      <div class="stats-grid">
+        <div class="stat-tile">
+          <span class="stat-num" id="sum-score">0</span>
+          <span class="stat-desc">FINAL_SCORE // النتيجة</span>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-num" id="sum-kills">0</span>
+          <span class="stat-desc">TARGETS_DEFEATED // الأعداء</span>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-num" id="sum-accuracy">0%</span>
+          <span class="stat-desc">ACCURACY // الدقة</span>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-num" id="sum-headshots">0</span>
+          <span class="stat-desc">HEADSHOTS // الإصابات الدقيقة</span>
+        </div>
+      </div>
+
+      <div class="menu-actions flex-col mt-4">
+        <button id="btn-summary-restart" class="btn btn-primary">INITIATE_RETRY // اللعب مجدداً</button>
+        <button id="btn-summary-menu" class="btn btn-secondary">MAIN_MENU // القائمة الرئيسية</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Script -->
+  <script type="module" src="script.js"></script>
+</body>
+</html>
+

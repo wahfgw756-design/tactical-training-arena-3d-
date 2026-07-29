@@ -1,0 +1,6 @@
+{
+  "name": "Tactical Training Arena 3D",
+  "description": "A browser-based 3D tactical FPS prototype featuring native WebGL rendering, procedural map geometry, AI target bots, recoil physics, and Web Audio sound synthesis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
