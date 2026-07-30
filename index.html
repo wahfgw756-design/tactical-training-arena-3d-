@@ -29,53 +29,52 @@
 
   <!-- HUD Overlay (Visible during gameplay) -->
   <div id="hud" class="hidden">
-    <!-- Top Left: Tactical Link Status, Score, Match Time & Quick Buttons -->
-    <div class="hud-top-left">
-      <div class="tactical-link-badge flex-between">
-        <span id="txt-tactical-link" class="link-label">الاتصال التكتيكي</span>
-        <span id="txt-link-status" class="link-status">مستقر</span>
-      </div>
-      <div class="hud-metrics-row">
-        <div class="hud-box">
-          <span id="txt-score-label" class="hud-label">النتيجة</span>
+    <!-- Top Unified Game Bar -->
+    <div class="game-top-bar flex-between items-center">
+      <!-- Top Left: Pause Button & Score & Timer -->
+      <div class="top-group-left flex-row items-center gap-2">
+        <button id="btn-touch-pause" class="touch-top-btn" title="Pause Game">⏸️</button>
+        <div class="hud-box compact">
+          <span id="txt-score-label" class="hud-label">🏆 النتيجة</span>
           <span id="hud-score" class="hud-value highlight">0</span>
         </div>
-        <div class="hud-box">
-          <span id="txt-time-label" class="hud-label">الوقت</span>
+        <div class="hud-box compact">
+          <span id="txt-time-label" class="hud-label">⏱️ الوقت</span>
           <span id="hud-timer" class="hud-value">10:00</span>
         </div>
       </div>
-      <div class="hud-quick-btns flex-row gap-2 mt-2">
-        <button id="btn-hud-guide" class="hud-btn highlight-btn">🎮 دليل المهارات [H]</button>
-        <button id="btn-hud-lang" class="hud-btn lang-btn">🌐 العربية</button>
-      </div>
-    </div>
 
-    <!-- Top Right: Radar Widget & Target Bot Counter & FPS -->
-    <div class="hud-top-right flex-col items-end gap-2">
-      <!-- Radar Widget -->
-      <div class="radar-widget">
-        <div class="radar-circle">
-          <div class="radar-axis-h"></div>
-          <div class="radar-axis-v"></div>
-          <div class="radar-blip"></div>
-          <div class="radar-player-marker"></div>
-          <div class="radar-sweep"></div>
+      <!-- Top Center: Compact Ammo & Weapon Badge -->
+      <div id="touch-ammo-badge" class="touch-ammo-badge">
+        <span class="touch-ammo-icon">🔫</span>
+        <span id="hud-weapon-name" class="top-weapon-title">APEX RIFLE</span>
+        <span class="ammo-divider">|</span>
+        <span id="mobile-ammo-val" class="mobile-ammo-val">30 / 120</span>
+        <span id="reload-indicator" class="reload-msg hidden">🔄 تعبئة...</span>
+        <!-- Hidden elements for legacy script compatibility -->
+        <span id="hud-ammo-mag" class="hidden">30</span>
+        <span id="hud-ammo-reserve" class="hidden">120</span>
+      </div>
+
+      <!-- Top Right: Weapon Switcher & Wave Stats -->
+      <div class="top-group-right flex-row items-center gap-2">
+        <!-- Weapon Switcher -->
+        <div class="touch-weapon-switcher">
+          <button id="btn-touch-w1" class="touch-w-btn active">1: بندقية</button>
+          <button id="btn-touch-w2" class="touch-w-btn">2: مسدس</button>
+          <button id="btn-touch-w3" class="touch-w-btn">3: سيف</button>
         </div>
-        <div class="radar-sector-tag">ARENA_SECTOR_7</div>
-      </div>
 
-      <div class="hud-box text-right">
-        <span id="txt-wave-label" class="hud-label">المرحلة (WAVE)</span>
-        <span id="hud-wave" class="hud-value highlight" style="color: var(--accent-amber);">WAVE 1</span>
-      </div>
-      <div class="hud-box text-right">
-        <span id="txt-targets-label" class="hud-label">الأعداء المتبقين</span>
-        <span id="hud-kills" class="hud-value-sm">10 / 10</span>
-      </div>
-      <div class="hud-box text-right">
-        <span id="txt-fps-label" class="hud-label">الأداء</span>
-        <span id="hud-fps" class="hud-value-sm">60 FPS</span>
+        <!-- Wave / Kills Info -->
+        <div class="hud-box compact text-right">
+          <span id="hud-wave" class="hud-value-sm highlight" style="color: var(--accent-amber);">WAVE 1</span>
+        </div>
+        <div class="hud-box compact text-right">
+          <span id="hud-kills" class="hud-value-sm">10 / 10</span>
+        </div>
+        <div class="hud-box compact text-right hidden-mobile">
+          <span id="hud-fps" class="hud-value-sm">60 FPS</span>
+        </div>
       </div>
     </div>
 
@@ -106,22 +105,22 @@
     <!-- Event Killfeed / Action Log -->
     <div id="killfeed" class="killfeed-container"></div>
 
-    <!-- Bottom Left: Vital Signs & Armor Plate & Cooldown Indicators -->
+    <!-- Bottom Left: Vital Signs (Health & Armor) -->
     <div class="hud-bottom-left">
       <div class="stat-bar-container">
         <div class="stat-label-group flex-between">
-          <span>VITAL_SIGNS // الصحة</span>
-          <span id="hud-health-val">100%</span>
+          <span class="hud-icon-title">❤️ الصحة</span>
+          <span id="hud-health-val" class="stat-val-badge">100%</span>
         </div>
         <div class="stat-bar-outer">
           <div id="hud-health-bar" class="stat-bar-inner health-fill" style="width: 100%;"></div>
         </div>
       </div>
 
-      <div class="stat-bar-container mt-2">
+      <div class="stat-bar-container mt-1">
         <div class="stat-label-group flex-between">
-          <span>ARMOR_PLATE // الدرع</span>
-          <span id="hud-armor-val">100%</span>
+          <span class="hud-icon-title">🛡️ الدرع</span>
+          <span id="hud-armor-val" class="stat-val-badge">100%</span>
         </div>
         <div class="stat-bar-outer">
           <div id="hud-armor-bar" class="stat-bar-inner armor-fill" style="width: 100%;"></div>
@@ -129,75 +128,76 @@
       </div>
 
       <!-- Skills Cooldown Status Bar -->
-      <div class="skills-hud-row mt-2">
+      <div class="skills-hud-row mt-1">
         <div id="cd-overclock" class="skill-cd-badge ready">
           <div class="skill-cd-header">
-            <span class="cd-key">1 + RMB</span>
+            <span class="cd-key">1</span>
             <span id="cd-overclock-val" class="cd-time">جاهز</span>
           </div>
           <div id="lbl-cd-overclock" class="cd-label">⚡ شحن فائق</div>
         </div>
         <div id="cd-shockwave" class="skill-cd-badge ready">
           <div class="skill-cd-header">
-            <span class="cd-key">2 + RMB</span>
+            <span class="cd-key">2</span>
             <span id="cd-shockwave-val" class="cd-time">جاهز</span>
           </div>
-          <div id="lbl-cd-shockwave" class="cd-label">💥 صدمة نبضية</div>
+          <div id="lbl-cd-shockwave" class="cd-label">💥 صدمة</div>
         </div>
         <div id="cd-dash" class="skill-cd-badge ready">
           <div class="skill-cd-header">
-            <span class="cd-key">E / Shift</span>
+            <span class="cd-key">E</span>
             <span id="cd-dash-val" class="cd-time">جاهز</span>
           </div>
           <div id="lbl-cd-dash" class="cd-label">💨 اندفاع</div>
         </div>
       </div>
-
-      <div class="tactical-substats mt-2">
-        <div>STAMINA: 100 // اللياقة</div>
-        <div>THERMAL: OPTIMAL // حرارة مستقرة</div>
-        <div>RAD_LEVEL: 0.02 // الإشعاع</div>
-      </div>
     </div>
 
-    <!-- Bottom Right: Active Equipment & Ammo -->
-    <div class="hud-bottom-right">
-      <div class="weapon-hud-card">
-        <div class="weapon-info flex-between">
-          <div class="weapon-title-group">
-            <span class="weapon-prefix">PRIMARY_SYSTEM //</span>
-            <span id="hud-weapon-name" class="weapon-name">APEX RIFLE</span>
-          </div>
-          <span id="hud-weapon-type" class="weapon-badge">PRIMARY</span>
+    <!-- TOUCH CONTROLS OVERLAY FOR MOBILE & TABLETS -->
+    <div id="touch-controls" class="touch-controls-overlay">
+      <!-- Left: Virtual Joystick Area -->
+      <div id="joystick-zone" class="joystick-zone">
+        <div id="joystick-base" class="joystick-base">
+          <div id="joystick-thumb" class="joystick-thumb"></div>
         </div>
-        <div class="ammo-display flex-items-baseline">
-          <span id="hud-ammo-mag" class="ammo-mag">30</span>
-          <span class="ammo-sep">/</span>
-          <span id="hud-ammo-reserve" class="ammo-reserve">120</span>
-        </div>
-        <div class="magazine-blocks">
-          <div class="mag-block active"></div>
-          <div class="mag-block active"></div>
-          <div class="mag-block active"></div>
-          <div class="mag-block active"></div>
-          <div class="mag-block"></div>
-        </div>
-        <div id="reload-indicator" class="reload-msg hidden">RELOADING_SYSTEM... // تعبئة الذخيرة</div>
       </div>
 
-      <!-- Quick Inventory Slots -->
-      <div class="inventory-slots flex-row">
-        <div id="slot-1" class="inv-slot active">
-          <span class="slot-key">1</span>
-          <span class="slot-name">APEX RIFLE // بندقية</span>
+      <!-- Right: Touch Camera Control Area -->
+      <div id="camera-touch-zone" class="camera-touch-zone"></div>
+
+      <!-- Bottom Right: Mobile Action Buttons -->
+      <div class="touch-actions-container">
+        <!-- Main Fire Button -->
+        <button id="btn-touch-fire" class="touch-btn touch-btn-fire">
+          <span class="touch-btn-icon">🔥</span>
+          <span class="touch-btn-label">إطلاق</span>
+        </button>
+
+        <!-- Secondary Action Buttons -->
+        <div class="touch-btn-group">
+          <button id="btn-touch-jump" class="touch-btn touch-btn-jump">
+            <span class="touch-btn-icon">🚀</span>
+            <span class="touch-btn-label">قفز</span>
+          </button>
+          <button id="btn-touch-skill" class="touch-btn touch-btn-skill">
+            <span class="touch-btn-icon">💥</span>
+            <span class="touch-btn-label">مهارة</span>
+          </button>
+          <button id="btn-touch-dash" class="touch-btn touch-btn-dash">
+            <span class="touch-btn-icon">💨</span>
+            <span class="touch-btn-label">اندفاع</span>
+          </button>
         </div>
-        <div id="slot-2" class="inv-slot">
-          <span class="slot-key">2</span>
-          <span class="slot-name">PULSE PISTOL // مسدس نبضي</span>
-        </div>
-        <div id="slot-3" class="inv-slot">
-          <span class="slot-key">3</span>
-          <span class="slot-name">STUN BLADE // سيف القفز</span>
+
+        <div class="touch-btn-subgroup">
+          <button id="btn-touch-reload" class="touch-btn touch-btn-sub">
+            <span class="touch-btn-icon">🔄</span>
+            <span class="touch-btn-label">تعبئة</span>
+          </button>
+          <button id="btn-touch-crouch" class="touch-btn touch-btn-sub">
+            <span class="touch-btn-icon">🧎</span>
+            <span class="touch-btn-label">انحناء</span>
+          </button>
         </div>
       </div>
     </div>

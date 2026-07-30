@@ -1469,6 +1469,9 @@ class PlayerController {
     this.overclockCooldown = 0;
     this.overclockTimer = 0;
 
+    this.touchMove = { x: 0, z: 0 };
+    this.touchCrouch = false;
+
     this.keys = {};
     this.bindEvents();
   }
@@ -1526,7 +1529,7 @@ class PlayerController {
     }
 
     // Height Interpolation (Crouch)
-    this.isCrouching = this.keys['KeyC'] || this.keys['ControlLeft'] || this.keys['ControlRight'];
+    this.isCrouching = this.keys['KeyC'] || this.keys['ControlLeft'] || this.keys['ControlRight'] || !!this.touchCrouch;
     const targetHeight = this.isCrouching ? this.crouchHeight : this.standingHeight;
     this.currentHeight += (targetHeight - this.currentHeight) * 12 * dt;
 
@@ -1542,8 +1545,13 @@ class PlayerController {
     if (this.keys['KeyA']) moveDir.x -= 1;
     if (this.keys['KeyD']) moveDir.x += 1;
 
+    if (this.touchMove) {
+      moveDir.x += this.touchMove.x;
+      moveDir.z += this.touchMove.z;
+    }
+
     if (moveDir.lengthSq() > 0) {
-      moveDir.normalize();
+      if (moveDir.lengthSq() > 1) moveDir.normalize();
 
       // Transform to camera relative yaw
       const sinY = Math.sin(this.yaw);
@@ -1586,21 +1594,21 @@ class PlayerController {
     const currentFeetY = this.pos.y - this.currentHeight;
 
     for (const col of colliders) {
-      // Check horizontal overlap with collider
       const overlapsHorizontally = (
         nextPos.x + playerRadius > col.min.x && nextPos.x - playerRadius < col.max.x &&
         nextPos.z + playerRadius > col.min.z && nextPos.z - playerRadius < col.max.z
       );
 
-      // If feet are above or falling down near top surface of collider, it acts as landing ground!
-      if (overlapsHorizontally && currentFeetY >= col.max.y - 0.5) {
+      const feetNextY = nextPos.y - this.currentHeight;
+
+      // Land on top of collider if falling or moving down onto its upper surface
+      if (overlapsHorizontally && currentFeetY >= col.max.y - 0.6 && feetNextY <= col.max.y) {
         if (col.max.y > highestGroundY) {
           highestGroundY = col.max.y;
         }
       }
 
-      // X/Z Wall collision: only block if player's feet are BELOW collider top surface
-      const feetNextY = nextPos.y - this.currentHeight;
+      // X/Z Wall collision: block horizontal movement if player feet are below top surface
       if (feetNextY < col.max.y - 0.15 && feetNextY + this.currentHeight > col.min.y + 0.1) {
         // Check X Collision
         const playerAABBX = new AABB(
@@ -2021,7 +2029,13 @@ class Game {
   bindUIEvents() {
     const bindClick = (id, fn) => {
       const el = document.getElementById(id);
-      if (el) el.addEventListener('click', fn);
+      if (el) {
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          fn(e);
+        });
+      }
     };
 
     // Buttons
@@ -2102,7 +2116,7 @@ class Game {
 
     // Click canvas to request pointer lock if playing
     if (this.canvas) {
-      this.canvas.addEventListener('click', () => {
+      this.canvas.addEventListener('click', (e) => {
         if (this.gameState === 'PLAYING') {
           this.safeRequestPointerLock();
         }
@@ -2112,7 +2126,10 @@ class Game {
     // Pointer Lock & Pause Handler
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement !== document.body && this.gameState === 'PLAYING') {
-        this.pauseMatch();
+        // Only pause if not interacting with touch controls
+        if (!('ontouchstart' in window) && navigator.maxTouchPoints === 0) {
+          this.pauseMatch();
+        }
       }
     });
 
@@ -2159,6 +2176,275 @@ class Game {
         }
       }
     });
+
+    // Mobile & Tablet Touch Events
+    this.bindTouchEvents();
+  }
+
+  bindTouchEvents() {
+    // Joystick
+    const joyZone = document.getElementById('joystick-zone');
+    const joyThumb = document.getElementById('joystick-thumb');
+    let joyTouchId = null;
+    let joyBaseCenter = { x: 0, y: 0 };
+    const maxRadius = 50;
+
+    if (joyZone && joyThumb) {
+      const updateJoystick = (touch) => {
+        let dx = touch.clientX - joyBaseCenter.x;
+        let dy = touch.clientY - joyBaseCenter.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (dist > maxRadius) {
+          dx = (dx / dist) * maxRadius;
+          dy = (dy / dist) * maxRadius;
+        }
+
+        joyThumb.style.transform = `translate(${dx}px, ${dy}px)`;
+        this.player.touchMove.x = dx / maxRadius;
+        this.player.touchMove.z = dy / maxRadius;
+      };
+
+      joyZone.addEventListener('touchstart', (e) => {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        if (joyTouchId !== null) return;
+        const touch = e.changedTouches[0];
+        joyTouchId = touch.identifier;
+
+        const rect = joyZone.getBoundingClientRect();
+        joyBaseCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+
+        updateJoystick(touch);
+      }, { passive: false });
+
+      window.addEventListener('touchmove', (e) => {
+        if (joyTouchId === null) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const touch = e.changedTouches[i];
+          if (touch.identifier === joyTouchId) {
+            updateJoystick(touch);
+            break;
+          }
+        }
+      }, { passive: false });
+
+      const resetJoystick = (e) => {
+        if (joyTouchId === null) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === joyTouchId) {
+            joyTouchId = null;
+            joyThumb.style.transform = 'translate(0px, 0px)';
+            this.player.touchMove.x = 0;
+            this.player.touchMove.z = 0;
+            break;
+          }
+        }
+      };
+
+      window.addEventListener('touchend', resetJoystick);
+      window.addEventListener('touchcancel', resetJoystick);
+
+      // Mouse fallback for virtual joystick
+      let isMouseJoy = false;
+      joyZone.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        isMouseJoy = true;
+        const rect = joyZone.getBoundingClientRect();
+        joyBaseCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+        updateJoystick({ clientX: e.clientX, clientY: e.clientY });
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isMouseJoy) return;
+        updateJoystick({ clientX: e.clientX, clientY: e.clientY });
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (!isMouseJoy) return;
+        isMouseJoy = false;
+        joyThumb.style.transform = 'translate(0px, 0px)';
+        this.player.touchMove.x = 0;
+        this.player.touchMove.z = 0;
+      });
+    }
+
+    // Camera Touch Drag Zone
+    const camZone = document.getElementById('camera-touch-zone');
+    let camTouchId = null;
+    let lastCamTouch = { x: 0, y: 0 };
+
+    if (camZone) {
+      camZone.addEventListener('touchstart', (e) => {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        if (camTouchId !== null) return;
+        const touch = e.changedTouches[0];
+        camTouchId = touch.identifier;
+        lastCamTouch = { x: touch.clientX, y: touch.clientY };
+      }, { passive: false });
+
+      window.addEventListener('touchmove', (e) => {
+        if (camTouchId === null) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const touch = e.changedTouches[i];
+          if (touch.identifier === camTouchId) {
+            const dx = touch.clientX - lastCamTouch.x;
+            const dy = touch.clientY - lastCamTouch.y;
+            lastCamTouch = { x: touch.clientX, y: touch.clientY };
+
+            const sensFactor = 0.004 * this.player.sensitivity;
+            this.player.yaw -= dx * sensFactor;
+            this.player.pitch -= dy * sensFactor;
+
+            const maxPitch = (89 * Math.PI) / 180;
+            this.player.pitch = Math.max(-maxPitch, Math.min(maxPitch, this.player.pitch));
+            break;
+          }
+        }
+      }, { passive: false });
+
+      const resetCamera = (e) => {
+        if (camTouchId === null) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === camTouchId) {
+            camTouchId = null;
+            break;
+          }
+        }
+      };
+
+      window.addEventListener('touchend', resetCamera);
+      window.addEventListener('touchcancel', resetCamera);
+
+      // Mouse fallback for camera drag
+      let isMouseCam = false;
+      camZone.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        isMouseCam = true;
+        lastCamTouch = { x: e.clientX, y: e.clientY };
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isMouseCam) return;
+        const dx = e.clientX - lastCamTouch.x;
+        const dy = e.clientY - lastCamTouch.y;
+        lastCamTouch = { x: e.clientX, y: e.clientY };
+
+        const sensFactor = 0.004 * this.player.sensitivity;
+        this.player.yaw -= dx * sensFactor;
+        this.player.pitch -= dy * sensFactor;
+
+        const maxPitch = (89 * Math.PI) / 180;
+        this.player.pitch = Math.max(-maxPitch, Math.min(maxPitch, this.player.pitch));
+      });
+
+      window.addEventListener('mouseup', () => {
+        isMouseCam = false;
+      });
+    }
+
+    // Touch Action Buttons helper (Touch & Mouse support)
+    const bindTouchAction = (id, onStart, onEnd) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+
+      let isDown = false;
+
+      const handleStart = (e) => {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        if (isDown) return;
+        isDown = true;
+        onStart(e);
+      };
+
+      const handleEnd = (e) => {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        if (!isDown) return;
+        isDown = false;
+        if (onEnd) onEnd(e);
+      };
+
+      el.addEventListener('touchstart', handleStart, { passive: false });
+      el.addEventListener('mousedown', handleStart);
+
+      if (onEnd) {
+        el.addEventListener('touchend', handleEnd, { passive: false });
+        el.addEventListener('touchcancel', handleEnd, { passive: false });
+        el.addEventListener('mouseup', handleEnd);
+        el.addEventListener('mouseleave', handleEnd);
+      } else {
+        el.addEventListener('touchend', handleEnd, { passive: false });
+        el.addEventListener('mouseup', handleEnd);
+        el.addEventListener('click', (e) => {
+          if (e.cancelable) e.preventDefault();
+          e.stopPropagation();
+        });
+      }
+    };
+
+    // Fire Button
+    bindTouchAction('btn-touch-fire', () => {
+      this.isTouchFiring = true;
+      if (this.gameState === 'PLAYING') {
+        this.fireWeapon();
+      }
+    }, () => {
+      this.isTouchFiring = false;
+    });
+
+    // Jump Button
+    bindTouchAction('btn-touch-jump', () => {
+      if (this.player.isGrounded) {
+        this.player.vel.y = 5.5;
+        this.player.isGrounded = false;
+      }
+    });
+
+    // Skill Button
+    bindTouchAction('btn-touch-skill', () => {
+      if (this.gameState === 'PLAYING') {
+        this.triggerActiveWeaponSkill();
+      }
+    });
+
+    // Dash Button
+    bindTouchAction('btn-touch-dash', () => {
+      if (this.gameState === 'PLAYING') {
+        this.player.triggerDash();
+      }
+    });
+
+    // Reload Button
+    bindTouchAction('btn-touch-reload', () => {
+      if (this.gameState === 'PLAYING') {
+        const weapon = this.weapons[this.activeWeaponIdx];
+        if (weapon.reload()) {
+          this.soundManager.playReload();
+        }
+      }
+    });
+
+    // Crouch Button
+    bindTouchAction('btn-touch-crouch', () => {
+      this.player.touchCrouch = !this.player.touchCrouch;
+    });
+
+    // Pause Button
+    bindTouchAction('btn-touch-pause', () => {
+      if (this.gameState === 'PLAYING') {
+        this.pauseMatch();
+      }
+    });
+
+    // Weapon Switch Buttons
+    bindTouchAction('btn-touch-w1', () => this.switchWeapon(0));
+    bindTouchAction('btn-touch-w2', () => this.switchWeapon(1));
+    bindTouchAction('btn-touch-w3', () => this.switchWeapon(2));
   }
 
   triggerActiveWeaponSkill() {
@@ -2328,7 +2614,10 @@ class Game {
     if (idx >= 0 && idx < this.weapons.length) {
       this.activeWeaponIdx = idx;
       for (let i = 0; i < 3; i++) {
-        document.getElementById(`slot-${i+1}`).classList.toggle('active', i === idx);
+        const slotEl = document.getElementById(`slot-${i+1}`);
+        if (slotEl) slotEl.classList.toggle('active', i === idx);
+        const touchBtn = document.getElementById(`btn-touch-w${i+1}`);
+        if (touchBtn) touchBtn.classList.toggle('active', i === idx);
       }
     }
   }
@@ -2489,29 +2778,48 @@ class Game {
   updateHUD() {
     const currentWeapon = this.weapons[this.activeWeaponIdx];
 
-    document.getElementById('hud-health-val').textContent = Math.ceil(this.player.health);
-    document.getElementById('hud-health-bar').style.width = `${Math.max(0, this.player.health)}%`;
-    document.getElementById('hud-armor-val').textContent = Math.ceil(this.player.armor);
-    document.getElementById('hud-armor-bar').style.width = `${Math.max(0, this.player.armor)}%`;
+    const hVal = document.getElementById('hud-health-val');
+    if (hVal) hVal.textContent = `${Math.ceil(this.player.health)}%`;
+    const hBar = document.getElementById('hud-health-bar');
+    if (hBar) hBar.style.width = `${Math.max(0, this.player.health)}%`;
 
-    document.getElementById('hud-weapon-name').textContent = currentWeapon.name;
-    document.getElementById('hud-weapon-type').textContent = currentWeapon.type.toUpperCase();
+    const aVal = document.getElementById('hud-armor-val');
+    if (aVal) aVal.textContent = `${Math.ceil(this.player.armor)}%`;
+    const aBar = document.getElementById('hud-armor-bar');
+    if (aBar) aBar.style.width = `${Math.max(0, this.player.armor)}%`;
+
+    const wName = document.getElementById('hud-weapon-name');
+    if (wName) wName.textContent = currentWeapon.name;
+    const wType = document.getElementById('hud-weapon-type');
+    if (wType) wType.textContent = currentWeapon.type.toUpperCase();
+
+    const ammoMag = document.getElementById('hud-ammo-mag');
+    const ammoReserve = document.getElementById('hud-ammo-reserve');
+    const mobileAmmoEl = document.getElementById('mobile-ammo-val');
 
     if (currentWeapon.type === 'melee') {
-      document.getElementById('hud-ammo-mag').textContent = '∞';
-      document.getElementById('hud-ammo-reserve').textContent = '—';
+      if (ammoMag) ammoMag.textContent = '∞';
+      if (ammoReserve) ammoReserve.textContent = '—';
+      if (mobileAmmoEl) mobileAmmoEl.textContent = '∞';
     } else {
-      document.getElementById('hud-ammo-mag').textContent = currentWeapon.ammoInMag;
-      document.getElementById('hud-ammo-reserve').textContent = currentWeapon.reserveAmmo;
+      if (ammoMag) ammoMag.textContent = currentWeapon.ammoInMag;
+      if (ammoReserve) ammoReserve.textContent = currentWeapon.reserveAmmo;
+      if (mobileAmmoEl) mobileAmmoEl.textContent = `${currentWeapon.ammoInMag} / ${currentWeapon.reserveAmmo}`;
     }
 
-    document.getElementById('reload-indicator').classList.toggle('hidden', !currentWeapon.isReloading);
+    const reloadInd = document.getElementById('reload-indicator');
+    if (reloadInd) reloadInd.classList.toggle('hidden', !currentWeapon.isReloading);
 
     // Score & Timer
-    document.getElementById('hud-score').textContent = this.score;
-    const mins = Math.floor(this.matchTimer / 60);
-    const secs = Math.floor(this.matchTimer % 60);
-    document.getElementById('hud-timer').textContent = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+    const scoreEl = document.getElementById('hud-score');
+    if (scoreEl) scoreEl.textContent = this.score;
+
+    const timerEl = document.getElementById('hud-timer');
+    if (timerEl) {
+      const mins = Math.floor(this.matchTimer / 60);
+      const secs = Math.floor(this.matchTimer % 60);
+      timerEl.textContent = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+    }
 
     const waveEl = document.getElementById('hud-wave');
     if (waveEl) waveEl.textContent = `WAVE ${this.currentWave || 1}`;
@@ -2520,7 +2828,9 @@ class Game {
     const totalWaveBots = this.waveTotalBots || 10;
     const killsEl = document.getElementById('hud-kills');
     if (killsEl) killsEl.textContent = `${aliveBots} / ${totalWaveBots}`;
-    document.getElementById('hud-fps').textContent = `${Math.round(this.fpsCounter)} FPS`;
+
+    const fpsEl = document.getElementById('hud-fps');
+    if (fpsEl) fpsEl.textContent = `${Math.round(this.fpsCounter)} FPS`;
 
     // Skills Cooldown Indicators Update
     const readyTxt = this.currentLang === 'ar' ? 'جاهز' : 'READY';
@@ -2595,13 +2905,17 @@ class Game {
       this.player.update(dt, this.map.colliders);
       for (const w of this.weapons) w.update(dt);
 
-      // Auto Fire for Primary Automatic Rifle
-      if (
-        this.activeWeaponIdx === 0 &&
-        this.player.keys['Mouse0'] &&
-        document.pointerLockElement === document.body
-      ) {
-        this.fireWeapon();
+      // Auto Fire for Primary Automatic Rifle (Mouse & Touch)
+      if (this.gameState === 'PLAYING') {
+        if (this.isTouchFiring) {
+          this.fireWeapon();
+        } else if (
+          this.activeWeaponIdx === 0 &&
+          this.player.keys['Mouse0'] &&
+          document.pointerLockElement === document.body
+        ) {
+          this.fireWeapon();
+        }
       }
 
       // Update Bots
